@@ -665,6 +665,18 @@ pub(crate) fn analyze_text(
         }
     }
 
+    debug_assert!(
+        options
+            .grapheme_segmentation_resets
+            .is_sorted_by(|a, b| a < b)
+            && options
+                .grapheme_segmentation_resets
+                .iter()
+                .all(|&index| text.is_char_boundary(index)),
+        "Grapheme segmentation resets must be strictly ascending and on character boundaries of \
+        the text"
+    );
+
     if text.is_empty() {
         analyzer
             .bidi
@@ -723,9 +735,14 @@ pub(crate) fn analyze_text(
     let word_segmenter = data_sources.word_segmenter();
     let word_segmenter = word_segmenter.as_borrowed();
     let mut wb_iter = word_segmenter.segment_str(text).peekable();
-    let mut gb_iter = data_sources
-        .grapheme_segmenter()
-        .segment_str(text)
+    let grapheme_segmenter = data_sources.grapheme_segmenter();
+    let mut gb_iter = grapheme_segmenter.segment_str(text).peekable();
+    // The byte index `gb_iter` segments from.
+    let mut gb_start = 0;
+    let mut gb_resets = options
+        .grapheme_segmentation_resets
+        .iter()
+        .copied()
         .peekable();
 
     // Merge boundaries - line takes precedence over word
@@ -746,7 +763,11 @@ pub(crate) fn analyze_text(
         .peekable();
     let boundary_iter = text.char_indices().map(|(byte_pos, ch)| {
         let mut is_word = wb_iter.next_if_eq(&byte_pos).is_some();
-        let is_grapheme_start = gb_iter.next_if_eq(&byte_pos).is_some();
+        if gb_resets.next_if_eq(&byte_pos).is_some() {
+            gb_start = byte_pos;
+            gb_iter = grapheme_segmenter.segment_str(&text[byte_pos..]).peekable();
+        }
+        let is_grapheme_start = gb_iter.next_if_eq(&(byte_pos - gb_start)).is_some();
         let is_icu_line = lb_iter.next_if_eq(&byte_pos).is_some();
         let properties = data_sources.properties(ch);
 

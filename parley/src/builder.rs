@@ -620,6 +620,14 @@ fn build_into_layout<B: Brush>(
         inline_box.parent_style_index = lcx.style_runs[run].style_index;
     }
 
+    crate::shape::push_shaping_boundaries(
+        text,
+        &lcx.style_table,
+        &lcx.style_runs,
+        &lcx.floated_boxes,
+        &mut lcx.shaping_splits,
+    );
+
     // Sort as subsequent code assumes that they are in order.
     // Same TODO as for inline boxes.
     lcx.shaping_splits.sort_unstable();
@@ -670,7 +678,6 @@ fn build_into_layout<B: Brush>(
             &lcx.rcx,
             fcx,
             &lcx.style_table,
-            &lcx.floated_boxes,
             &lcx.shaping_splits,
             &lcx.analysis,
             &lcx.char_style_indices,
